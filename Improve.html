@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Improve (Dark Glass)</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,100..1000&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['"Roboto Flex"', 'sans-serif'] },
+                    colors: {
+                        glass: { surface: 'rgba(255, 255, 255, 0.03)', text: '#f2f2f2' },
+                        primary: '#c084fc', // Purple
+                        primaryDark: '#7e22ce',
+                        accent: '#d8b4fe',
+                        background: '#050508',
+                    },
+                    animation: { 'blob': 'blob 7s infinite', 'enter': 'fadeUp 0.4s cubic-bezier(0.2, 0.0, 0, 1.0)' },
+                    keyframes: {
+                        blob: {
+                            '0%': { transform: 'translate(0px, 0px) scale(1)' },
+                            '33%': { transform: 'translate(30px, -50px) scale(1.1)' },
+                            '66%': { transform: 'translate(-20px, 20px) scale(0.9)' },
+                            '100%': { transform: 'translate(0px, 0px) scale(1)' },
+                        },
+                        fadeUp: {
+                            'from': { opacity: 0, transform: 'translateY(15px)' },
+                            'to': { opacity: 1, transform: 'translateY(0)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        html { -webkit-tap-highlight-color: transparent; }
+        body { background-color: #050508; color: #f2f2f2; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        
+        /* Liquid Glass Utilities */
+        .glass-panel {
+            background: rgba(20, 20, 25, 0.4);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.3);
+        }
+        .glass-panel-elevated {
+            background: rgba(40, 30, 60, 0.4);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(192, 132, 252, 0.15);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+        }
+        .glass-input {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: white;
+            color-scheme: dark; /* Fixes date picker icon color */
+        }
+        
+        /* Ambient Blobs */
+        .ambient-light { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+        .blob-1 { position: absolute; top: -10%; left: -10%; width: 500px; height: 500px; background: radial-gradient(circle, rgba(126, 34, 206, 0.25) 0%, transparent 70%); border-radius: 50%; filter: blur(40px); }
+        .blob-2 { position: absolute; bottom: 10%; right: -10%; width: 400px; height: 400px; background: radial-gradient(circle, rgba(192, 132, 252, 0.15) 0%, transparent 70%); border-radius: 50%; filter: blur(40px); animation-delay: 2s; }
+    </style>
+</head>
+<body>
+    <div class="ambient-light">
+        <div class="blob-1 animate-blob"></div>
+        <div class="blob-2 animate-blob"></div>
+    </div>
+    
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // --- Icons ---
+        const Icon = ({ name, className = "w-6 h-6", strokeWidth = 2 }) => {
+            const icons = {
+                Brain: <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-4.04z M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-4.04z" />,
+                Dumbbell: <path d="m6.5 6.5 11 11M21 21l-1-1M3 3l1 1M18 22l-3-3 5-5 3 3-5 5Zm-11-5-3 3 5 5 3-3-5-5Zm-1-7 3-3-1-1H5v3Zm11 11 3-3 1 1v3h-3ZM7 2l3 3-5 5-3-3 5-5Zm10 10 3 3-5 5-3-3 5-5Z" />,
+                Smile: <g><circle cx="12" cy="12" r="10" /><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01" /></g>,
+                TrendingUp: <g><polyline points="23 6 13.5 15.5 8.5 10.5 1 18" /><polyline points="17 6 23 6 23 12" /></g>,
+                Menu: <g><line x1="4" x2="20" y1="12" y2="12" /><line x1="4" x2="20" y1="6" y2="6" /><line x1="4" x2="20" y1="18" y2="18" /></g>,
+                Plus: <path d="M5 12h14M12 5v14" />,
+                Check: <polyline points="20 6 9 17 4 12" />,
+                X: <path d="M18 6 6 18M6 6l12 12" />,
+                Trash2: <path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2M10 11v6M14 11v6" />,
+                Settings: <g><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.1a2 2 0 0 1-1-1.72v-.51a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></g>,
+                Calendar: <g><rect x="3" y="4" width="18" height="18" rx="2" ry="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></g>,
+                ExternalLink: <g><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /><polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" /></g>
+            };
+            return (
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+                    {icons[name] || <circle cx="12" cy="12" r="10" />}
+                </svg>
+            );
+        };
+
+        // --- Glass Components ---
+        const GlassCard = ({ children, className = "", variant = "standard" }) => (
+            <div className={`rounded-[32px] p-5 ${variant === "elevated" ? "glass-panel-elevated" : "glass-panel"} ${className}`}>
+                {children}
+            </div>
+        );
+
+        const GlassButton = ({ children, onClick, variant = "primary", className = "", icon = null }) => {
+            const base = "h-12 px-6 rounded-full font-medium text-sm flex items-center justify-center gap-2 transition-all active:scale-95 border";
+            const variants = {
+                primary: "bg-primary/90 hover:bg-primary text-black border-transparent shadow-[0_0_15px_rgba(192,132,252,0.4)]",
+                secondary: "bg-white/10 hover:bg-white/20 text-white border-white/5 backdrop-blur-md",
+                text: "bg-transparent border-transparent text-primary hover:bg-white/5",
+            };
+            return (
+                <button onClick={onClick} className={`${base} ${variants[variant]} ${className}`}>
+                    {icon && <span className="-ml-1">{icon}</span>}
+                    {children}
+                </button>
+            );
+        };
+
+        const GlassProgressBar = ({ current, target, label }) => {
+            const percentage = Math.min(100, Math.max(0, (current / target) * 100));
+            return (
+                <div className="w-full">
+                    <div className="flex justify-between items-center mb-2">
+                        <span className="text-sm font-medium text-gray-400">{label}</span>
+                        <span className="text-xs font-bold text-accent bg-primaryDark/30 px-2 py-0.5 rounded-md border border-primary/20">{current} / {target}</span>
+                    </div>
+                    <div className="h-2 w-full bg-white/10 rounded-full overflow-hidden">
+                        <div className="h-full bg-gradient-to-r from-primaryDark to-primary rounded-full transition-all duration-700 ease-out shadow-[0_0_10px_rgba(192,132,252,0.5)]" style={{ width: `${percentage}%` }} />
+                    </div>
+                </div>
+            );
+        };
+
+        // --- Main App ---
+
+        function ImproveApp() {
+            const [activeTab, setActiveTab] = useState('dashboard');
+            
+            // Data
+            const [rtLogs, setRtLogs] = useState([]);
+            const [fitnessLogs, setFitnessLogs] = useState([]);
+            const [selfCareLogs, setSelfCareLogs] = useState({});
+            const [habits, setHabits] = useState([
+                { id: 'dental', label: 'Brush 2x + Floss' },
+                { id: 'skin', label: 'Wash + Moisturize' }
+            ]);
+            const [haircutDate, setHaircutDate] = useState("");
+            
+            // Interactions
+            const [isAddingRT, setIsAddingRT] = useState(false);
+            const [newRT, setNewRT] = useState({ ask: "", prediction: "", certainty: 50, type: "backlog" });
+            const [isLoggingFitness, setIsLoggingFitness] = useState(false);
+            const [newFitness, setNewFitness] = useState({ type: "Gym", duration: 15 });
+            const [isManagingHabits, setIsManagingHabits] = useState(false);
+            const [newHabitText, setNewHabitText] = useState("");
+
+            // Load/Save
+            useEffect(() => {
+                const savedData = localStorage.getItem('improveAppDataDarkV2');
+                if (savedData) {
+                    try {
+                        const parsed = JSON.parse(savedData);
+                        setRtLogs(parsed.rtLogs || []);
+                        setFitnessLogs(parsed.fitnessLogs || []);
+                        setSelfCareLogs(parsed.selfCareLogs || {});
+                        setHaircutDate(parsed.haircutDate || "");
+                        if (parsed.habits && parsed.habits.length > 0) setHabits(parsed.habits);
+                    } catch (e) { console.error(e); }
+                }
+            }, []);
+
+            useEffect(() => {
+                localStorage.setItem('improveAppDataDarkV2', JSON.stringify({ rtLogs, fitnessLogs, selfCareLogs, haircutDate, habits }));
+            }, [rtLogs, fitnessLogs, selfCareLogs, haircutDate, habits]);
+
+            // Date Helpers
+            const getTodayString = () => new Date().toISOString().split('T')[0];
+            
+            // Logic: Week Starts Monday
+            const getStartOfWeek = () => {
+                const d = new Date();
+                const day = d.getDay();
+                const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+                const monday = new Date(d.setDate(diff));
+                monday.setHours(0,0,0,0);
+                return monday;
+            };
+
+            const getWeeklyFitnessCount = () => {
+                const startOfWeek = getStartOfWeek();
+                return fitnessLogs.filter(log => new Date(log.date) >= startOfWeek).length;
+            };
+
+            const getWeeklyRTCount = () => {
+                const startOfWeek = getStartOfWeek();
+                return rtLogs.filter(log => log.status === 'completed' && new Date(log.completedDate) >= startOfWeek).length;
+            };
+
+            const handleAddToGoogleCalendar = () => {
+                if (!haircutDate) return;
+                // Format: YYYYMMDD
+                const dateStr = haircutDate.replace(/-/g, "");
+                const url = `https://www.google.com/calendar/render?action=TEMPLATE&text=Haircut&dates=${dateStr}/${dateStr}&details=Self+care+maintenance`;
+                window.open(url, '_blank');
+            };
+
+            // --- Handlers (Simplified) ---
+            const toggleSelfCare = (habitId) => {
+                const today = getTodayString();
+                setSelfCareLogs(prev => ({ ...prev, [today]: { ...prev[today], [habitId]: !prev[today]?.[habitId] } }));
+            };
+            const handleAddHabit = () => {
+                if (!newHabitText.trim()) return;
+                setHabits([...habits, { id: Date.now().toString(), label: newHabitText }]);
+                setNewHabitText("");
+            };
+            const handleAddRT = () => {
+                if (!newRT.ask) return;
+                const newItem = { id: Date.now(), createdDate: new Date().toISOString(), ask: newRT.ask, prediction: newRT.prediction, certainty: newRT.certainty, status: newRT.type === 'backlog' ? 'backlog' : 'pending' };
+                setRtLogs([newItem, ...rtLogs]);
+                setIsAddingRT(false);
+                setNewRT({ ask: "", prediction: "", certainty: 50, type: "backlog" });
+            };
+            const handleAddFitness = () => {
+                setFitnessLogs([{ id: Date.now(), date: new Date().toISOString(), type: newFitness.type, duration: newFitness.duration }, ...fitnessLogs]);
+                setIsLoggingFitness(false);
+            };
+
+            // --- Renderers ---
+
+            const renderDashboard = () => {
+                const today = getTodayString();
+                const todayCare = selfCareLogs[today] || {};
+
+                return (
+                    <div className="space-y-6 pb-24 animate-enter px-4">
+                        <header className="pt-6">
+                            <h1 className="text-[48px] leading-tight font-light text-white tracking-tight">Improve.</h1>
+                            <p className="text-lg text-primary font-medium mt-1 tracking-wide">
+                                {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+                            </p>
+                        </header>
+
+                        {/* Weekly Progress */}
+                        <GlassCard className="space-y-6">
+                            <h2 className="text-xl font-light text-white">This Week</h2>
+                            <GlassProgressBar label="Courage (Predictions)" current={getWeeklyRTCount()} target={1} />
+                            <GlassProgressBar label="Body (Show Ups)" current={getWeeklyFitnessCount()} target={2} />
+                        </GlassCard>
+
+                        {/* Habits */}
+                        <GlassCard>
+                            <div className="flex justify-between items-center mb-4">
+                                <h2 className="text-xl font-light text-white">Daily Maintenance</h2>
+                                <button onClick={() => setIsManagingHabits(!isManagingHabits)} className="text-primary hover:text-white"><Icon name="Settings" className="w-6 h-6" /></button>
+                            </div>
+                            <div className="space-y-2">
+                                {isManagingHabits ? (
+                                    <div className="space-y-3">
+                                        {habits.map(h => (
+                                            <div key={h.id} className="flex justify-between items-center p-3 bg-white/5 rounded-xl border border-white/5">
+                                                <span className="text-gray-300">{h.label}</span>
+                                                <button onClick={() => { if(confirm("Delete?")) setHabits(habits.filter(i => i.id !== h.id)) }} className="text-red-400"><Icon name="Trash2" className="w-5 h-5"/></button>
+                                            </div>
+                                        ))}
+                                        <div className="flex gap-2">
+                                            <input className="glass-input flex-1 rounded-xl px-4 outline-none h-10" placeholder="New habit..." value={newHabitText} onChange={e => setNewHabitText(e.target.value)} />
+                                            <GlassButton onClick={handleAddHabit} variant="secondary" className="h-10 w-10 px-0"><Icon name="Plus" /></GlassButton>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    habits.length === 0 ? <p className="text-center text-gray-500 opacity-50 py-4">No habits set.</p> :
+                                    habits.map(habit => {
+                                        const isDone = todayCare[habit.id];
+                                        return (
+                                            <button key={habit.id} onClick={() => toggleSelfCare(habit.id)} className={`w-full h-16 rounded-2xl flex items-center px-4 transition-all border ${isDone ? 'bg-primary/20 border-primary/30 text-white' : 'bg-white/5 border-white/5 text-gray-400 hover:bg-white/10'}`}>
+                                                <div className={`w-8 h-8 rounded-full flex items-center justify-center mr-4 transition-all ${isDone ? 'bg-primary text-black shadow-[0_0_10px_rgba(192,132,252,0.6)]' : 'bg-white/10 text-gray-500'}`}>
+                                                    {isDone && <Icon name="Check" className="w-5 h-5" strokeWidth={3} />}
+                                                </div>
+                                                <span className="text-lg font-medium">{habit.label}</span>
+                                            </button>
+                                        );
+                                    })
+                                )}
+                            </div>
+                        </GlassCard>
+
+                        {/* Haircut System (Restored) */}
+                        <GlassCard className="border-l-4 border-l-orange-400/50">
+                            <div className="flex justify-between items-center mb-4">
+                                <div className="flex items-center gap-2">
+                                    <div className="p-2 bg-orange-400/20 rounded-lg text-orange-300"><Icon name="Calendar" /></div>
+                                    <h2 className="text-xl font-light text-white">Haircut</h2>
+                                </div>
+                            </div>
+                            <div className="space-y-4">
+                                <div>
+                                    <label className="text-sm text-gray-500 mb-1 block">Scheduled For</label>
+                                    <input 
+                                        type="date" 
+                                        className="glass-input w-full p-3 rounded-xl text-lg outline-none focus:border-orange-400/50 transition-colors"
+                                        value={haircutDate}
+                                        onChange={(e) => setHaircutDate(e.target.value)}
+                                    />
+                                </div>
+                                {haircutDate && (
+                                    <GlassButton onClick={handleAddToGoogleCalendar} variant="secondary" className="w-full text-orange-200 border-orange-400/20 hover:bg-orange-400/10">
+                                        <Icon name="ExternalLink" className="w-4 h-4" /> Add to G-Cal
+                                    </GlassButton>
+                                )}
+                            </div>
+                        </GlassCard>
+                    </div>
+                );
+            };
+
+            const renderRT = () => {
+                const pending = rtLogs.filter(l => l.status === 'pending');
+                const backlog = rtLogs.filter(l => l.status === 'backlog');
+                
+                if (isAddingRT) return (
+                    <div className="fixed inset-0 bg-background/90 backdrop-blur-xl z-50 p-6 flex flex-col animate-enter">
+                         <div className="flex justify-between items-center mb-8">
+                            <h2 className="text-3xl font-light text-white">New <span className="text-primary font-bold">Ask</span></h2>
+                            <button onClick={() => setIsAddingRT(false)} className="bg-white/10 p-3 rounded-full text-white hover:bg-white/20"><Icon name="X"/></button>
+                        </div>
+                        <div className="space-y-6 flex-1">
+                            <div className="space-y-2">
+                                <label className="text-primary font-medium ml-1">What do you want?</label>
+                                <textarea className="glass-input w-full h-32 rounded-3xl p-5 text-lg outline-none resize-none" placeholder="e.g. Ask for a free refill..." value={newRT.ask} onChange={e => setNewRT({...newRT, ask: e.target.value})} autoFocus />
+                            </div>
+                            <div className="space-y-2">
+                                <label className="text-red-400 font-medium ml-1">What is the fear?</label>
+                                <textarea className="glass-input w-full h-32 rounded-3xl p-5 text-lg outline-none resize-none" placeholder="e.g. They will laugh..." value={newRT.prediction} onChange={e => setNewRT({...newRT, prediction: e.target.value})} />
+                            </div>
+                            <div>
+                                <label className="text-gray-400 font-medium ml-1 mb-2 block">Certainty: {newRT.certainty}%</label>
+                                <input type="range" className="w-full h-12 accent-primary bg-white/10 rounded-full h-1 appearance-none" min="0" max="100" value={newRT.certainty} onChange={e => setNewRT({...newRT, certainty: e.target.value})} />
+                            </div>
+                        </div>
+                        <div className="flex gap-3 mt-4">
+                            <GlassButton className="flex-1 h-14 text-lg" variant="secondary" onClick={handleAddRT}>Backlog</GlassButton>
+                            <GlassButton className="flex-1 h-14 text-lg" variant="primary" onClick={() => { setNewRT(p => ({...p, type: 'pending'})); setTimeout(handleAddRT, 0); }}>Do It Now</GlassButton>
+                        </div>
+                    </div>
+                );
+
+                return (
+                    <div className="space-y-6 pb-24 animate-enter px-4">
+                        <header className="pt-6 px-2 flex justify-between items-end">
+                            <h1 className="text-[48px] leading-tight font-light text-white tracking-tight">Courage.</h1>
+                            <button onClick={() => setIsAddingRT(true)} className="h-16 w-16 rounded-2xl bg-primary text-black shadow-[0_0_20px_rgba(192,132,252,0.3)] flex items-center justify-center mb-2 active:scale-95 transition-transform"><Icon name="Plus"/></button>
+                        </header>
+                        {pending.map(log => (
+                            <GlassCard key={log.id} variant="elevated" className="relative overflow-hidden group">
+                                <div className="absolute top-0 right-0 p-4 opacity-5"><Icon name="Brain" className="w-32 h-32" /></div>
+                                <div className="relative z-10">
+                                    <span className="bg-primary/20 text-accent border border-primary/20 text-xs font-bold px-3 py-1 rounded-full mb-3 inline-block">IN PROGRESS</span>
+                                    <h3 className="text-2xl font-light text-white mb-2">{log.ask}</h3>
+                                    <p className="text-gray-400 italic mb-6">"{log.prediction}"</p>
+                                    <div className="bg-black/40 border border-white/5 rounded-2xl p-4 backdrop-blur-sm flex gap-2">
+                                        <button onClick={() => {if(confirm("Delete?")) setRtLogs(rtLogs.filter(l => l.id !== log.id))}} className="p-3 bg-white/5 hover:bg-red-500/20 rounded-xl text-gray-400 hover:text-red-300"><Icon name="Trash2"/></button>
+                                        <button onClick={() => setRtLogs(rtLogs.map(l => l.id === log.id ? { ...l, status: 'completed', result: 'Survived', completedDate: new Date().toISOString() } : l))} className="flex-1 bg-green-500/20 border border-green-500/20 text-green-300 hover:bg-green-500/30 rounded-xl font-medium">I Survived</button>
+                                    </div>
+                                </div>
+                            </GlassCard>
+                        ))}
+                         <div className="px-2 mt-8">
+                            <h3 className="text-xl text-gray-400 mb-4 font-light">Backlog</h3>
+                            <div className="space-y-3">
+                                {backlog.length === 0 && <p className="text-center text-gray-600 italic py-8">Your list is empty.</p>}
+                                {backlog.map(log => (
+                                    <div key={log.id} className="bg-white/5 border border-white/5 rounded-2xl p-4 flex flex-col gap-3">
+                                        <h4 className="text-lg font-medium text-gray-200">{log.ask}</h4>
+                                        <div className="flex gap-2">
+                                            <GlassButton variant="secondary" className="flex-1 h-10 border-white/10" onClick={() => setRtLogs(rtLogs.map(l => l.id === log.id ? { ...l, status: 'pending' } : l))}>Start</GlassButton>
+                                            <button onClick={() => {if(confirm("Delete?")) setRtLogs(rtLogs.filter(l => l.id !== log.id))}} className="px-4 text-gray-500 hover:text-red-400"><Icon name="Trash2"/></button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+            const renderFitness = () => {
+                if (isLoggingFitness) return (
+                    <div className="fixed inset-0 bg-background/90 backdrop-blur-xl z-50 p-6 flex flex-col justify-center animate-enter">
+                        <div className="max-w-sm mx-auto w-full space-y-8">
+                             <h2 className="text-3xl text-center text-white font-light">Log Activity</h2>
+                            <div className="grid grid-cols-3 gap-3">
+                                {['Gym', 'Jog', 'Yoga'].map(type => (
+                                    <button key={type} onClick={() => setNewFitness({...newFitness, type})} className={`h-24 rounded-2xl flex flex-col items-center justify-center gap-2 border transition-all ${newFitness.type === type ? 'border-primary bg-primary/20 text-white shadow-[0_0_15px_rgba(192,132,252,0.25)]' : 'border-white/10 bg-white/5 text-gray-400 hover:bg-white/10'}`}>
+                                        <Icon name={type === 'Gym' ? 'Dumbbell' : type === 'Yoga' ? 'Smile' : 'TrendingUp'} />
+                                        <span className="font-medium">{type}</span>
+                                    </button>
+                                ))}
+                            </div>
+                            <div className="bg-white/5 border border-white/10 rounded-[32px] p-8 text-center">
+                                <span className="text-6xl font-normal text-white block mb-2">{newFitness.duration}<span className="text-xl text-gray-500 ml-1">min</span></span>
+                                <input type="range" min="5" max="90" step="5" className="w-full accent-primary bg-white/10 rounded-full h-1 appearance-none" value={newFitness.duration} onChange={e => setNewFitness({...newFitness, duration: parseInt(e.target.value)})} />
+                            </div>
+                            <div className="flex gap-3">
+                                <GlassButton variant="text" className="flex-1 text-gray-400" onClick={() => setIsLoggingFitness(false)}>Cancel</GlassButton>
+                                <GlassButton variant="primary" className="flex-1" onClick={handleAddFitness}>Save</GlassButton>
+                            </div>
+                        </div>
+                    </div>
+                );
+
+                return (
+                    <div className="space-y-6 pb-24 animate-enter px-4">
+                        <header className="pt-6 px-2 flex justify-between items-end">
+                            <h1 className="text-[48px] leading-tight font-light text-white tracking-tight">Body.</h1>
+                            <button onClick={() => setIsLoggingFitness(true)} className="h-16 w-16 rounded-2xl bg-primary text-black shadow-[0_0_20px_rgba(192,132,252,0.3)] flex items-center justify-center mb-2 active:scale-95 transition-transform"><Icon name="Plus"/></button>
+                        </header>
+                         <div className="h-48 glass-panel rounded-[32px] flex flex-col items-center justify-center text-white mx-2 relative overflow-hidden">
+                            <div className="absolute inset-0 bg-primary/10 blur-xl"></div>
+                            <span className="text-accent/80 font-medium uppercase tracking-widest text-sm mb-2 relative z-10">This Week</span>
+                            <span className="text-7xl font-light relative z-10 drop-shadow-[0_0_15px_rgba(192,132,252,0.5)]">{getWeeklyFitnessCount()}</span>
+                            <span className="text-accent/80 font-medium relative z-10">Sessions</span>
+                        </div>
+                        <div className="px-2">
+                             <h3 className="text-xl text-gray-400 mb-4 ml-2 font-light">Recent</h3>
+                            <div className="space-y-2">
+                                {fitnessLogs.map(log => (
+                                    <div key={log.id} className="h-16 flex items-center justify-between px-5 bg-white/5 border border-white/5 rounded-full hover:bg-white/10 transition-colors">
+                                        <div className="flex items-center gap-4">
+                                            <div className="w-8 h-8 rounded-full bg-primary/20 text-accent flex items-center justify-center border border-primary/20"><Icon name={log.type === 'Gym' ? 'Dumbbell' : log.type === 'Yoga' ? 'Smile' : 'TrendingUp'} className="w-4 h-4"/></div>
+                                            <div><span className="block font-medium text-gray-200">{log.type}</span><span className="block text-xs text-gray-500">{new Date(log.date).toLocaleDateString()}</span></div>
+                                        </div>
+                                        <span className="font-bold text-white">{log.duration}m</span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+            const NavItem = ({ id, label, icon }) => {
+                const isActive = activeTab === id;
+                return (
+                    <button onClick={() => setActiveTab(id)} className="flex-1 flex flex-col items-center gap-1 group">
+                        <div className={`w-16 h-8 rounded-full flex items-center justify-center transition-all duration-300 ${isActive ? 'bg-primary text-black shadow-[0_0_15px_rgba(192,132,252,0.6)]' : 'bg-transparent text-gray-500 group-hover:bg-white/5 group-hover:text-gray-300'}`}>{icon}</div>
+                        <span className={`text-[10px] font-medium transition-colors uppercase tracking-wider mt-1 ${isActive ? 'text-white' : 'text-gray-600'}`}>{label}</span>
+                    </button>
+                );
+            };
+
+            return (
+                <div className="min-h-screen flex justify-center selection:bg-primary/30">
+                    <div className="w-full max-w-md min-h-screen relative shadow-2xl overflow-hidden">
+                        <main className="h-full overflow-y-auto no-scrollbar relative z-10">
+                            {activeTab === 'dashboard' && renderDashboard()}
+                            {activeTab === 'rt' && renderRT()}
+                            {activeTab === 'fitness' && renderFitness()}
+                        </main>
+                        <nav className="fixed bottom-0 left-0 right-0 bg-background/60 backdrop-blur-xl h-24 flex items-center justify-around max-w-md mx-auto z-40 border-t border-white/5 pb-4">
+                            <NavItem id="dashboard" label="Home" icon={<Icon name="Menu" className="w-5 h-5"/>} />
+                            <NavItem id="rt" label="Courage" icon={<Icon name="Brain" className="w-5 h-5"/>} />
+                            <NavItem id="fitness" label="Body" icon={<Icon name="Dumbbell" className="w-5 h-5"/>} />
+                        </nav>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<ImproveApp />);
+    </script>
+</body>
+</html>
